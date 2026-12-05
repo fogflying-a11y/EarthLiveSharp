@@ -9,7 +9,12 @@ namespace EarthLiveSharp
     public class Scraper_bing : IScraper
     {
         private static string lastImageUrl = "";
-        public string LastUpdateStatus { get; private set; } = "";
+        private string lastUpdateStatus = "";
+        private string lastWallpaperPath = "";
+
+        public string LastUpdateStatus { get { return lastUpdateStatus; } }
+        public string ActiveSource { get { return "bing"; } }
+        public string LastWallpaperPath { get { return lastWallpaperPath; } }
 
         public void UpdateImage()
         {
@@ -24,19 +29,21 @@ namespace EarthLiveSharp
                 if (string.IsNullOrEmpty(imageUrl))
                 {
                     Trace.WriteLine("[bing] failed to parse image URL");
-                    LastUpdateStatus = "download_failed";
+                    lastUpdateStatus = "download_failed";
                     return;
                 }
 
-                if (imageUrl == lastImageUrl)
+                string wallpaperPath = Cfg.image_folder + "\\wallpaper.bmp";
+                lastWallpaperPath = wallpaperPath;
+
+                if (imageUrl == lastImageUrl && File.Exists(wallpaperPath))
                 {
                     Trace.WriteLine("[bing] same image URL, skipping: " + imageUrl);
-                    LastUpdateStatus = "same_image";
+                    lastUpdateStatus = "same_image";
                     return;
                 }
 
                 string fullUrl = "https://www.bing.com" + imageUrl;
-                string wallpaperPath = Cfg.image_folder + "\\wallpaper.bmp";
 
                 using (var wc = new WebClient())
                 {
@@ -52,20 +59,20 @@ namespace EarthLiveSharp
                 }
 
                 Trace.WriteLine("[bing] saved wallpaper from: " + fullUrl);
-                LastUpdateStatus = "success";
+                lastUpdateStatus = "success";
                 lastImageUrl = imageUrl;
             }
             catch (Exception e)
             {
                 Trace.WriteLine("[bing] error: " + e.Message);
-                LastUpdateStatus = "download_failed";
+                lastUpdateStatus = "download_failed";
             }
         }
 
         public void ResetState()
         {
             lastImageUrl = "";
-            LastUpdateStatus = "";
+            lastUpdateStatus = "";
         }
 
         public void CleanCDN()
