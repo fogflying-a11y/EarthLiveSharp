@@ -75,10 +75,10 @@ namespace EarthLiveSharp
                 max_concurrency = Convert.ToInt32(GetSetting(app, "max_concurrency", "6"));
                 if (max_concurrency < 1) max_concurrency = 1;
                 if (max_concurrency > 16) max_concurrency = 16;
-                wallpaper_format = GetSetting(app, "wallpaper_format", "png").ToLowerInvariant();
+                wallpaper_format = GetSetting(app, "wallpaper_format", "jpg").ToLowerInvariant();
                 if (wallpaper_format != "bmp" && wallpaper_format != "png" && wallpaper_format != "jpg")
                 {
-                    wallpaper_format = "png";
+                    wallpaper_format = "jpg";
                 }
             }
             catch (Exception e)

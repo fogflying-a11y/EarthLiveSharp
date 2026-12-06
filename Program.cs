@@ -611,31 +611,54 @@ namespace EarthLiveSharp
             return ImageFormat.Png;
         }
 
+        private static void SaveImageWithFormat(Bitmap bmp, string path, ImageFormat fmt)
+        {
+            if (fmt == ImageFormat.Jpeg)
+            {
+                ImageCodecInfo jpgEncoder = null;
+                ImageCodecInfo[] codecs = ImageCodecInfo.GetImageEncoders();
+                for (int i = 0; i < codecs.Length; i++)
+                {
+                    if (codecs[i].FormatID == ImageFormat.Jpeg.Guid)
+                    {
+                        jpgEncoder = codecs[i];
+                        break;
+                    }
+                }
+                if (jpgEncoder != null)
+                {
+                    using (EncoderParameters ep = new EncoderParameters(1))
+                    {
+                        ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 92L);
+                        bmp.Save(path, jpgEncoder, ep);
+                        return;
+                    }
+                }
+            }
+            bmp.Save(path, fmt);
+        }
+
         private void SaveWallpaperBitmap(Bitmap source, string archiveId)
         {
             string outPath = GetWallpaperPath();
             string tmpPath = outPath + ".tmp";
             ImageFormat fmt = GetImageFormat();
 
-            if (Cfg.zoom >= 1 && Cfg.zoom < 100)
+            int newW = (Cfg.zoom >= 1 && Cfg.zoom < 100) ? Math.Max(1, source.Width * Cfg.zoom / 100) : source.Width;
+            int newH = (Cfg.zoom >= 1 && Cfg.zoom < 100) ? Math.Max(1, source.Height * Cfg.zoom / 100) : source.Height;
+
+            // Use 24bppRgb (no alpha channel) so Windows transcodes wallpapers reliably
+            using (Bitmap output = new Bitmap(newW, newH, PixelFormat.Format24bppRgb))
             {
-                int newW = Math.Max(1, source.Width * Cfg.zoom / 100);
-                int newH = Math.Max(1, source.Height * Cfg.zoom / 100);
-                using (Bitmap resized = new Bitmap(newW, newH))
+                using (Graphics g = Graphics.FromImage(output))
                 {
-                    using (Graphics g = Graphics.FromImage(resized))
-                    {
-                        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                        g.CompositingQuality = CompositingQuality.HighQuality;
-                        g.SmoothingMode = SmoothingMode.HighQuality;
-                        g.DrawImage(source, 0, 0, newW, newH);
-                    }
-                    resized.Save(tmpPath, fmt);
+                    g.Clear(Color.Black);
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.CompositingQuality = CompositingQuality.HighQuality;
+                    g.SmoothingMode = SmoothingMode.HighQuality;
+                    g.DrawImage(source, 0, 0, newW, newH);
                 }
-            }
-            else
-            {
-                source.Save(tmpPath, fmt);
+                SaveImageWithFormat(output, tmpPath, fmt);
             }
 
             if (File.Exists(outPath))

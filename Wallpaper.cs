@@ -1,4 +1,5 @@
-﻿using System.Runtime.InteropServices;
+﻿using System;
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
 using System.Windows.Forms;
 using System.IO;
@@ -7,33 +8,57 @@ using System.Drawing.Imaging;
 
 namespace EarthLiveSharp
 {
+    [ComImport]
+    [Guid("B92B56A9-8B55-4E14-9A89-0199BBB6F93B")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    internal interface IDesktopWallpaper
+    {
+        void SetWallpaper([MarshalAs(UnmanagedType.LPWStr)] string monitorID, [MarshalAs(UnmanagedType.LPWStr)] string wallpaper);
+    }
+
+    [ComImport]
+    [Guid("C2CF3110-460E-4fc1-B9D0-8A1C0C9CC4BD")]
+    internal class DesktopWallpaperClass { }
+
     static class Wallpaper
     {
         public const int COLOR_DESKTOP = 1;
         public const int SPIF_UPDATEINIFILE = 0x01;
         public const int SPIF_SENDWININICHANGE = 0x02;
         private static int SPI_SETDESKWALLPAPER = 20;
+
         public static void Set(string fpath)
         {
             if (string.IsNullOrEmpty(fpath) || !File.Exists(fpath))
             {
                 return;
             }
+
+            string targetPath = fpath;
             string sfiletype = Path.GetExtension(fpath).TrimStart('.').ToLowerInvariant();
-            if (sfiletype == "bmp" || sfiletype == "png" || sfiletype == "jpg" || sfiletype == "jpeg")
+            if (sfiletype != "bmp" && sfiletype != "png" && sfiletype != "jpg" && sfiletype != "jpeg")
             {
-                System.Diagnostics.Trace.WriteLine("[wallpaper] setting: " + fpath);
-                SystemParametersInfo(SPI_SETDESKWALLPAPER, 0, fpath, SPIF_UPDATEINIFILE | SPIF_SENDWININICHANGE);
-            }
-            else
-            {
-                string bmp_path = Application.StartupPath + @"\wallpaper.bmp";
+                targetPath = Application.StartupPath + @"\wallpaper.bmp";
                 using (Image img = Image.FromFile(fpath))
                 {
-                    img.Save(bmp_path, ImageFormat.Bmp);
+                    img.Save(targetPath, ImageFormat.Bmp);
                 }
-                SystemParametersInfo(SPI_SETDESKWALLPAPER, 0, bmp_path, SPIF_UPDATEINIFILE | SPIF_SENDWININICHANGE);
             }
+
+            // Prefer Windows 8/10/11 IDesktopWallpaper COM API (avoids SystemParametersInfo ERROR_TIMEOUT on multi-monitor setups)
+            try
+            {
+                Log.Write("[wallpaper] setting via IDesktopWallpaper: " + targetPath);
+                IDesktopWallpaper dw = (IDesktopWallpaper)(new DesktopWallpaperClass());
+                dw.SetWallpaper(null, targetPath);
+                return;
+            }
+            catch (Exception ex)
+            {
+                Log.Write("[wallpaper] IDesktopWallpaper failed, falling back to SystemParametersInfo: " + ex.Message);
+            }
+
+            SystemParametersInfo(SPI_SETDESKWALLPAPER, 0, targetPath, SPIF_UPDATEINIFILE | SPIF_SENDWININICHANGE);
         }
 
         public static void  SetDefaultStyle()
