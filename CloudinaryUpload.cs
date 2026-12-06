@@ -48,14 +48,18 @@ namespace EarthLiveSharp
         /// </summary>
         public static bool DownloadFileWithRetry(string url, string outputPath)
         {
-            const int maxRetries = 3;
+            int timeoutMs = Cfg.request_timeout_sec > 0 ? Cfg.request_timeout_sec * 1000 : TimeoutMs;
+            return DownloadFileWithRetry(url, outputPath, timeoutMs, 3);
+        }
+
+        public static bool DownloadFileWithRetry(string url, string outputPath, int timeoutMs, int maxRetries)
+        {
             Trace.WriteLine("[download] fetching (retry enabled): " + url);
             for (int attempt = 0; ; attempt++)
             {
                 try
                 {
-                    DownloadFileCore(url, outputPath);
-                    Trace.WriteLine("[download] success: " + outputPath);
+                    DownloadFileCore(url, outputPath, timeoutMs);
                     return true;
                 }
                 catch (WebException e)
@@ -76,26 +80,47 @@ namespace EarthLiveSharp
         }
 
         /// <summary>
-        /// 下载的真正实现：失败时抛出异常，以便上层（重试逻辑）区分错误类型。
+        /// 下载的真正实现：失败时抛出异常，以便上层（重试逻辑）区分错误类型。使用临时文件原子替换避免写入残缺文件。
         /// </summary>
         private static void DownloadFileCore(string url, string outputPath)
         {
-            HttpWebRequest request = WebRequest.Create(url) as HttpWebRequest;
-            request.Method = "GET";
-            request.Timeout = TimeoutMs;
-            request.ReadWriteTimeout = TimeoutMs;
+            DownloadFileCore(url, outputPath, TimeoutMs);
+        }
 
-            using (HttpWebResponse response = request.GetResponse() as HttpWebResponse)
+        private static void DownloadFileCore(string url, string outputPath, int timeoutMs)
+        {
+            string tmpPath = outputPath + ".part";
+            try
             {
-                if (response.StatusCode != HttpStatusCode.OK)
+                HttpWebRequest request = WebRequest.Create(url) as HttpWebRequest;
+                request.Method = "GET";
+                request.Timeout = timeoutMs;
+                request.ReadWriteTimeout = timeoutMs;
+                request.AllowAutoRedirect = true;
+                request.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) EarthLiveSharp";
+
+                using (HttpWebResponse response = request.GetResponse() as HttpWebResponse)
                 {
-                    throw new WebException("HTTP " + (int)response.StatusCode);
+                    if (response.StatusCode != HttpStatusCode.OK)
+                    {
+                        throw new WebException("HTTP " + (int)response.StatusCode);
+                    }
+                    using (Stream stream = response.GetResponseStream())
+                    using (FileStream fs = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                    {
+                        stream.CopyTo(fs);
+                    }
                 }
-                using (Stream stream = response.GetResponseStream())
-                using (FileStream fs = new FileStream(outputPath, FileMode.Create, FileAccess.Write))
+                if (File.Exists(outputPath))
                 {
-                    stream.CopyTo(fs);
+                    File.Delete(outputPath);
                 }
+                File.Move(tmpPath, outputPath);
+            }
+            catch
+            {
+                try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
+                throw;
             }
         }
 

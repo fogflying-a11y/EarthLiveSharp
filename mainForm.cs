@@ -108,16 +108,67 @@ namespace EarthLiveSharp
         {
             if (Interlocked.Exchange(ref inTimer1, 1) == 0)
             {
-                if (timer1.Interval != Cfg.interval * 1000 * 60)
-                    timer1.Interval = Cfg.interval * 1000 * 60; // set the interval
-                System.Threading.Thread.Sleep(5000); // wait 5 secs for Internet reconnection after system resume.
-                Scrap_wrapper.UpdateImage();
-                ShowBalloonForUpdateStatus();
-                if (Scrap_wrapper.LastUpdateStatus == "success")
-                    LoadPreviewImage();
-                if (Cfg.setwallpaper)
-                    Wallpaper.Set(Cfg.image_folder + "\\wallpaper.bmp");
-                Interlocked.Exchange(ref inTimer1, 0);
+                try
+                {
+                    if (timer1.Interval != Cfg.interval * 1000 * 60)
+                        timer1.Interval = Cfg.interval * 1000 * 60; // set the interval
+                    System.Threading.Thread.Sleep(5000); // wait 5 secs for Internet reconnection after system resume.
+                    Scrap_wrapper.UpdateImage();
+                    ShowBalloonForUpdateStatus();
+                    UpdateActiveSourceLabel();
+                    string wpPath = GetCurrentWallpaperPath();
+                    if (Scrap_wrapper.LastUpdateStatus == "success")
+                        LoadPreviewImage();
+                    if (Cfg.setwallpaper && !string.IsNullOrEmpty(wpPath) && File.Exists(wpPath))
+                        Wallpaper.Set(wpPath);
+                }
+                finally
+                {
+                    Interlocked.Exchange(ref inTimer1, 0);
+                }
+            }
+        }
+
+        private string GetCurrentWallpaperPath()
+        {
+            if (!string.IsNullOrEmpty(Scrap_wrapper.LastWallpaperPath) && File.Exists(Scrap_wrapper.LastWallpaperPath))
+            {
+                return Scrap_wrapper.LastWallpaperPath;
+            }
+            string pngPath = Path.Combine(Cfg.image_folder, "wallpaper.png");
+            if (File.Exists(pngPath)) return pngPath;
+            string jpgPath = Path.Combine(Cfg.image_folder, "wallpaper.jpg");
+            if (File.Exists(jpgPath)) return jpgPath;
+            return Path.Combine(Cfg.image_folder, "wallpaper.bmp");
+        }
+
+        private void UpdateActiveSourceLabel()
+        {
+            if (!serviceRunning) return;
+            string source = Scrap_wrapper.ActiveSource;
+            if (string.IsNullOrEmpty(source)) return;
+            string statusText = "Running (" + source + ")";
+            string tipText = "EarthLive# - " + source;
+            if (tipText.Length > 63) tipText = tipText.Substring(0, 63);
+            if (this.InvokeRequired)
+            {
+                try
+                {
+                    this.BeginInvoke((Action)(() =>
+                    {
+                        if (serviceRunning)
+                        {
+                            runningLabel.Text = statusText;
+                            notifyIcon1.Text = tipText;
+                        }
+                    }));
+                }
+                catch { }
+            }
+            else
+            {
+                runningLabel.Text = statusText;
+                notifyIcon1.Text = tipText;
             }
         }
 
@@ -163,7 +214,7 @@ namespace EarthLiveSharp
         {
             try
             {
-                string wallpaperPath = Cfg.image_folder + "\\wallpaper.bmp";
+                string wallpaperPath = GetCurrentWallpaperPath();
                 if (File.Exists(wallpaperPath))
                 {
                     // Use MemoryStream to avoid locking the file
